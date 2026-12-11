@@ -1,0 +1,25 @@
+# Build outputs
+build/
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+
+# IDE files
+*.iml
+.idea/
+
+# Local configuration, secrets and signing material
+local.properties
+.env
+*.jks
+*.keystore
+debug.keystore
+my-upload-key.jks
+
+# OS files
+.DS_Store

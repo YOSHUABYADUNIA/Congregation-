@@ -1,0 +1,12 @@
+{
+  "name": "Assembly Manager",
+  "description": "Plateforme multi-congrégations hors ligne d'administration locale : rôles et permissions, COBE confidentiel, programmes VCM, proclamateurs et rapports mensuels, groupes de service, territoires, calendrier et tâches, exports PDF/CSV, synchronisation Supabase différée et audit de sécurité. Interface en français, anglais et kiswahili.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "OFFLINE_FIRST_ROOM_DATABASE",
+    "ROLE_BASED_ACCESS_CONTROL",
+    "SUPABASE_LAZY_SYNC_QUEUE",
+    "PDF_CSV_EXPORT_SHARING",
+    "TRILINGUAL_UI_FR_EN_SW"
+  ]
+}

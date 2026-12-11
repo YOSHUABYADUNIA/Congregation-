@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backups are disabled in the manifest (android:allowBackup="false").
+  Rules below document what would be excluded if backup were re-enabled.
+-->
+<full-backup-content>
+    <exclude domain="database" path="assembly_manager_offline.db" />
+    <exclude domain="sharedpref" path="assembly_manager_prefs.preferences_pb" />
+</full-backup-content>
