@@ -4,15 +4,23 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#153f35">
-    <meta name="description" content="Assembly Manager, espace de gestion de congrégation accessible sur le Web et hors ligne.">
+    <meta name="description" content="Assembly Manager, espace sécurisé de gestion de congrégation.">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="/icon-192.png">
-    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="/supabase-config.js" defer></script>
+    <script src="/app.js" defer></script>
     <title>Assembly Manager — Espace de gestion</title>
   </head>
   <body>
-    <div class="app-shell">
+    <main class="auth-shell" id="auth-panel" aria-live="polite">
+      <section class="auth-card">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <h1>Assembly Manager</h1>
+        <p>Chargement de votre espace…</p>
+      </section>
+    </main>
+    <div class="app-shell" id="app-shell" hidden>
       <aside class="sidebar" id="sidebar">
         <a class="brand" href="#dashboard" aria-label="Assembly Manager, accueil">
           <span class="brand-mark">A</span>
@@ -24,9 +32,6 @@
         </div>
         <nav id="navigation" aria-label="Navigation principale"></nav>
         <div class="sidebar-bottom">
-          <a class="android-link" href="https://github.com/YOSHUABYADUNIA/Congregation-/releases/latest/download/assembly-manager-debug.apk">
-            <span aria-hidden="true">↓</span><span data-i18n="androidApp">Application Android</span>
-          </a>
           <button class="profile-button" id="profile-button" type="button"></button>
         </div>
       </aside>
@@ -36,23 +41,16 @@
           <button class="icon-button mobile-menu" id="mobile-menu" type="button" aria-label="Ouvrir le menu">☰</button>
           <div class="breadcrumbs"><span data-i18n="breadcrumb">Espace de travail</span><span class="crumb-separator">/</span><strong id="page-title">Tableau de bord</strong></div>
           <div class="topbar-actions">
-            <span class="connection"><i></i><span data-i18n="localMode">Mode local</span></span>
+            <span class="connection"><i></i><span data-i18n="cloudMode">Supabase</span></span>
             <button class="icon-button" id="notifications-button" type="button" aria-label="Notifications">♧<b class="notification-dot" id="notification-dot"></b></button>
           </div>
         </header>
         <section class="page-wrap">
-          <div class="demo-banner" role="note">
-            <span class="banner-icon">i</span>
-            <span><strong data-i18n="demoTitle">Espace de démonstration</strong><span data-i18n="demoNotice"> — données fictives conservées uniquement dans ce navigateur. N’y saisissez aucune information réelle ou confidentielle.</span></span>
-            <button class="text-button" id="dismiss-banner" type="button" aria-label="Masquer">×</button>
-          </div>
           <div id="page-content" aria-live="polite"></div>
         </section>
       </main>
     </div>
     <div class="modal-layer" id="modal-layer" hidden></div>
     <div class="toast-region" id="toast-region" aria-live="polite"></div>
-    <script src="/supabase-config.js" defer></script>
-    <script src="/app.js" defer></script>
   </body>
 </html>

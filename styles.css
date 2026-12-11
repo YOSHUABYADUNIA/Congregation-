@@ -27,6 +27,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 a { color: inherit; }
 .app-shell { min-height: 100vh; }
+.app-shell[hidden], .auth-shell[hidden] { display: none; }
+.auth-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
+.auth-card { width: min(420px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: var(--shadow); }
+.auth-card h1 { margin: 0; color: var(--green-900); font: 800 24px var(--font-display); }
+.auth-card p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.auth-card form { display: grid; gap: 12px; margin-top: 20px; }
+.auth-card label { display: grid; gap: 6px; color: #65736a; font-size: 11px; font-weight: 700; }
+.auth-card input { min-height: 42px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; color: #35473c; background: #fff; }
+.auth-card .btn { min-height: 42px; }
+.auth-error { min-height: 1.4em; color: #a55040 !important; }
 
 .sidebar {
   position: fixed;
