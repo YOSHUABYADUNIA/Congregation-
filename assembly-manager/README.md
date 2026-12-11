@@ -56,14 +56,15 @@ app/src/main/java/com/example/
 
 ## Configuration
 
-1. Copier `.env.example` en `.env` à la racine du projet :
+1. Copier `.env.example` en `.env` à la racine du projet. Les valeurs du projet Supabase sont déjà
+   renseignées dans `.env.example` :
 
-   ```properties
-   SUPABASE_URL=https://VOTRE_PROJET.supabase.co
-   SUPABASE_ANON_KEY=VOTRE_CLE_ANON_PUBLIQUE
+   ```sh
+   cp .env.example .env
    ```
 
-   La clé `service_role` ne doit jamais figurer dans l'application cliente.
+   La clé publishable est une clé client publique. Ne placez jamais une clé `service_role` dans
+   l'application cliente.
 2. Le plugin Secrets Gradle injecte ces valeurs dans `BuildConfig` ; aucune `google-services.json`
    n'est requise (le projet fonctionne en mode local sans services Google).
 3. Appliquer les migrations SQL de `supabase/migrations/` dans le projet Supabase.

@@ -24,10 +24,14 @@ Les nouveaux commits sur la branche de production déclenchent ensuite un déplo
   calendrier, tâches, notifications, documents et synchronisation.
 - Données de démonstration modifiables, conservées sur l'appareil; export CSV et sauvegarde JSON.
 - Installation comme PWA et shell de l'application mis en cache pour le mode hors ligne.
+- Paramètres client Supabase accessibles à la PWA via `window.NEXT_PUBLIC_SUPABASE_URL` et
+  `window.NEXT_PUBLIC_SUPABASE_ANON_KEY`, chargés depuis `supabase-config.js`.
 
-**Important :** cette version Web n'est pas encore connectée à Supabase. Les rôles et restrictions
-visibles dans l'interface ne constituent pas une sécurité serveur; toutes les données du navigateur
-peuvent être inspectées par son utilisateur. N'y stockez pas de données personnelles, confidentielles
+**Important :** la PWA n'utilise pas encore Supabase pour l'authentification ou la synchronisation;
+ses données restent locales. Les rôles et restrictions visibles dans l'interface ne constituent
+pas une sécurité serveur; toutes les données du navigateur peuvent être inspectées par son
+utilisateur. La clé `anon`/publishable est publique et peut être incluse côté client, mais ne
+commettez jamais une clé `service_role`. N'y stockez pas de données personnelles, confidentielles
 ou de production avant d'ajouter une authentification, une autorisation serveur et un stockage
 protégé. Les règles RLS existantes dans `assembly-manager/supabase/` ne protègent pas les données
 locales de cette PWA.
