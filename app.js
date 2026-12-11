@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "assembly-manager-web-v1";
+  const LANGUAGE_KEY = "assembly-manager-language";
   const REPOSITORY_URL = "https://github.com/YOSHUABYADUNIA/Congregation-";
   const roles = [
     "CENTRAL_ADMIN", "LOCAL_ADMIN", "COBE", "SECRETARY", "VCM_COORDINATOR",
@@ -9,7 +9,12 @@
   ];
   const copy = {
     fr: {
-      workspace: "ESPACE ACTIF", androidApp: "Application Android", breadcrumb: "Espace de travail",
+      workspace: "ESPACE ACTIF", breadcrumb: "Espace de travail", cloudMode: "Connecté à Supabase",
+      loginTitle: "Connexion sécurisée", loginDescription: "Connectez-vous avec le compte qui vous a été attribué par votre administrateur.",
+      password: "Mot de passe", signIn: "Se connecter", signOut: "Se déconnecter", accountEmail: "Compte",
+      noMembership: "Ce compte n’est associé à aucune congrégation active. Contactez votre administrateur.",
+      activeRole: "Rôle attribué", configurationError: "La connexion Supabase n’est pas configurée.",
+      loading: "Chargement de votre espace…",
       localMode: "Mode local", demoTitle: "Espace de démonstration",
       demoNotice: " — données fictives conservées uniquement dans ce navigateur. N’y saisissez aucune information réelle ou confidentielle.",
       dashboard: "Tableau de bord", congregations: "Congrégations", cobe: "Collège (COBE)",
@@ -60,7 +65,12 @@
       days: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
     },
     en: {
-      workspace: "ACTIVE SPACE", androidApp: "Android app", breadcrumb: "Workspace",
+      workspace: "ACTIVE SPACE", breadcrumb: "Workspace", cloudMode: "Connected to Supabase",
+      loginTitle: "Secure sign in", loginDescription: "Sign in with the account provided by your administrator.",
+      password: "Password", signIn: "Sign in", signOut: "Sign out", accountEmail: "Account",
+      noMembership: "This account is not associated with an active congregation. Contact your administrator.",
+      activeRole: "Assigned role", configurationError: "Supabase is not configured.",
+      loading: "Loading your workspace…",
       localMode: "Local mode", demoTitle: "Demo workspace",
       demoNotice: " — fictional data stored only in this browser. Do not enter real or confidential information.",
       dashboard: "Dashboard", congregations: "Congregations", cobe: "Elders (COBE)",
@@ -111,7 +121,12 @@
       days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     },
     sw: {
-      workspace: "ENEO INAYOTUMIKA", androidApp: "Programu ya Android", breadcrumb: "Eneo la kazi",
+      workspace: "ENEO INAYOTUMIKA", breadcrumb: "Eneo la kazi", cloudMode: "Imeunganishwa na Supabase",
+      loginTitle: "Ingia kwa usalama", loginDescription: "Tumia akaunti uliyopewa na msimamizi wako.",
+      password: "Nenosiri", signIn: "Ingia", signOut: "Ondoka", accountEmail: "Akaunti",
+      noMembership: "Akaunti hii haijaunganishwa na kutaniko linalotumika. Wasiliana na msimamizi wako.",
+      activeRole: "Jukumu ulilopewa", configurationError: "Supabase haijawekwa.",
+      loading: "Inapakia eneo lako…",
       localMode: "Hali ya ndani", demoTitle: "Eneo la majaribio",
       demoNotice: " — data ya mfano imehifadhiwa katika kivinjari hiki tu. Usiweke taarifa halisi au za siri.",
       dashboard: "Dashibodi", congregations: "Makutaniko", cobe: "Baraza (COBE)",
@@ -250,12 +265,44 @@
     ],
   });
 
-  let state;
+  const savedLanguage = (() => {
+    try {
+      const value = localStorage.getItem(LANGUAGE_KEY);
+      return ["fr", "en", "sw"].includes(value) ? value : "fr";
+    } catch (error) {
+      console.error("Could not read the language preference.", error);
+      return "fr";
+    }
+  })();
+  let state = {
+    version: 1,
+    role: null,
+    assignedRoles: [],
+    language: savedLanguage,
+    congregationId: null,
+    congregations: [],
+    publishers: [],
+    reports: [],
+    assignments: [],
+    agenda: [],
+    decisions: [],
+    groups: [],
+    territories: [],
+    events: [],
+    tasks: [],
+    notifications: [],
+    documents: [],
+    profile: null,
+    userId: null,
+  };
+  let authUser = null;
+  let supabaseClient = null;
   let currentPage = "dashboard";
   let searchTerm = "";
-  let loadError = false;
   const content = document.querySelector("#page-content");
   const modalLayer = document.querySelector("#modal-layer");
+  const appShell = document.querySelector("#app-shell");
+  const authPanel = document.querySelector("#auth-panel");
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const t = (key) => (copy[state.language] || copy.fr)[key] || copy.fr[key] || key;
@@ -263,19 +310,14 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-  const id = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const isCentral = () => state.role === "CENTRAL_ADMIN";
   const activeCongregation = () => state.congregations.find((item) => item.id === state.congregationId) || state.congregations[0];
-  const demoUserName = () => ({
-    COBE: "Jean Mukendi", SECRETARY: "Paul Kabila", VCM_COORDINATOR: "Marc Ilunga",
-    SERVICE_OVERSEER: "David Tshibangu", GROUP_OVERSEER: "David Tshibangu",
-    PUBLISHER: "Sarah Mbuyi",
-  })[state.role] || "Démonstration";
+  const demoUserName = () => state.profile?.full_name || authUser?.email || "";
   const records = (key) => {
     if (isCentral()) return [];
     const scoped = (state[key] || []).filter((item) => item.congregationId === state.congregationId);
     if (key === "reports" && ["PUBLISHER", "GROUP_OVERSEER"].includes(state.role)) {
-      return scoped.filter((item) => item.name === demoUserName());
+      return scoped.filter((item) => item.publisherUserId === state.userId);
     }
     return scoped;
   };
@@ -285,24 +327,28 @@
       agenda: ["COBE"],
       decisions: ["COBE"],
       assignments: ["COBE", "VCM_COORDINATOR"],
-      publishers: ["SECRETARY"],
+      publishers: ["SECRETARY", "LOCAL_ADMIN"],
       reports: ["SECRETARY", "PUBLISHER", "GROUP_OVERSEER"],
-      groups: ["SERVICE_OVERSEER", "GROUP_OVERSEER"],
-      territories: ["SERVICE_OVERSEER", "GROUP_OVERSEER"],
+      groups: ["SERVICE_OVERSEER", "SECRETARY", "LOCAL_ADMIN"],
+      territories: ["SERVICE_OVERSEER", "GROUP_OVERSEER", "SECRETARY"],
       events: ["LOCAL_ADMIN", "COBE", "SECRETARY", "VCM_COORDINATOR", "SERVICE_OVERSEER"],
-      tasks: ["LOCAL_ADMIN", "COBE", "SECRETARY", "VCM_COORDINATOR", "SERVICE_OVERSEER", "GROUP_OVERSEER", "PUBLISHER"],
+      tasks: ["LOCAL_ADMIN", "COBE", "SECRETARY", "VCM_COORDINATOR", "SERVICE_OVERSEER", "GROUP_OVERSEER", "PUBLISHER", "AUTHORIZED_USER"],
     };
     return (editableRoles[collection] || []).includes(state.role);
   }
-  const canDelete = (collection) => canEdit(collection) && !(collection === "reports" && state.role !== "SECRETARY");
+  const canDelete = (collection) => canEdit(collection)
+    && ["agenda", "decisions", "assignments", "groups", "territories", "events", "tasks"].includes(collection);
   const availablePages = () => roleModules[state.role] || roleModules.PUBLISHER;
   const hasPage = (page) => availablePages().includes(page);
   const roleLabel = (role = state.role, index = false) => {
     const position = roles.indexOf(role);
     return (index ? lang().demoRoleLabels : lang().roleLabels)[Math.max(position, 0)] || role;
   };
-  const roleSelectOptions = () => roles.map((role) => `<option value="${role}" ${state.role === role ? "selected" : ""}>${esc(roleLabel(role))}</option>`).join("");
-  const currentDate = () => new Date().toISOString().slice(0, 10);
+  const currentDate = () => {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  };
   const shortDate = (date) => {
     if (!date) return "—";
     const parsed = new Date(`${date}T12:00:00`);
@@ -312,27 +358,12 @@
   const monthDay = (date) => date ? new Date(`${date}T12:00:00`).getDate() : "—";
   const monthName = (date) => date ? new Intl.DateTimeFormat(state.language === "fr" ? "fr-FR" : state.language === "sw" ? "sw" : "en-US", { month: "short" }).format(new Date(`${date}T12:00:00`)).replace(".", "") : "";
 
-  function loadState() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return demo();
-      const parsed = JSON.parse(saved);
-      if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.congregations)) throw new Error("Invalid demo data");
-      return { ...demo(), ...parsed };
-    } catch (error) {
-      console.error("Could not load local demo data.", error);
-      loadError = true;
-      return demo();
-    }
-  }
-
   function persist() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(LANGUAGE_KEY, state.language);
       return true;
     } catch (error) {
-      console.error("Could not save local demo data.", error);
-      toast("Impossible d’enregistrer dans le navigateur. Vérifiez l’espace de stockage disponible.");
+      console.error("Could not save the language preference.", error);
       return false;
     }
   }
@@ -343,6 +374,221 @@
     node.textContent = message;
     $("#toast-region").append(node);
     window.setTimeout(() => node.remove(), 3200);
+  }
+
+  function showLogin(errorMessage = "", showForm = true) {
+    appShell.hidden = true;
+    authPanel.hidden = false;
+    authPanel.innerHTML = `
+      <section class="auth-card">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <h1>Assembly Manager</h1>
+        <p>${esc(t("loginDescription"))}</p>
+        ${errorMessage ? `<p class="auth-error" role="alert">${esc(errorMessage)}</p>` : ""}
+        ${showForm ? `<form id="login-form">
+          <label>${esc(t("email"))}<input name="email" type="email" autocomplete="username" required></label>
+          <label>${esc(t("password"))}<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn btn-primary" type="submit">${esc(t("signIn"))}</button>
+        </form>` : ""}
+      </section>`;
+  }
+
+  function requireData(result) {
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
+  async function fetchRows(table, congregationId) {
+    let request = supabaseClient.from(table).select("*");
+    if (congregationId) request = request.eq("congregation_id", congregationId);
+    return requireData(await request) || [];
+  }
+
+  async function loadCloudWorkspace(user, requestedCongregationId = null) {
+    const profileResult = await supabaseClient
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
+    let profile = requireData(profileResult);
+    if (!profile) {
+      profile = requireData(await supabaseClient.from("profiles").upsert({
+        id: user.id,
+        email: user.email,
+        full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "Utilisateur",
+      }).select("*").single());
+    }
+
+    const [adminResult, membershipResult] = await Promise.all([
+      supabaseClient.from("platform_admins").select("id")
+        .eq("user_id", user.id).eq("is_active", true).maybeSingle(),
+      supabaseClient.from("congregation_memberships").select("congregation_id")
+        .eq("user_id", user.id).eq("status", "active"),
+    ]);
+    const platformAdmin = requireData(adminResult);
+    const memberships = requireData(membershipResult) || [];
+    const congregationIds = memberships.map((membership) => membership.congregation_id);
+    if (!platformAdmin && congregationIds.length === 0) throw new Error(t("noMembership"));
+
+    const congregationRequest = supabaseClient.from("congregations").select("*");
+    const congregationsResult = platformAdmin
+      ? await congregationRequest
+      : await congregationRequest.in("id", congregationIds);
+    const congregations = requireData(congregationsResult) || [];
+
+    const selectedCongregationId = platformAdmin
+      ? null
+      : congregationIds.includes(requestedCongregationId)
+        ? requestedCongregationId
+        : congregationIds[0];
+    let role = "CENTRAL_ADMIN";
+    let userRoles = [];
+    let assignedRoles = ["CENTRAL_ADMIN"];
+    if (!platformAdmin) {
+      const rolesResult = await supabaseClient.from("user_roles")
+        .select("congregation_id, role_id")
+        .eq("user_id", user.id)
+        .eq("congregation_id", selectedCongregationId);
+      userRoles = requireData(rolesResult) || [];
+      assignedRoles = userRoles.map((item) => item.role_id)
+        .filter((item) => roles.includes(item) && item !== "CENTRAL_ADMIN");
+      const availableRoles = assignedRoles;
+      role = availableRoles[0];
+      if (!role) throw new Error(t("noMembership"));
+    }
+
+    const tenantId = platformAdmin ? null : selectedCongregationId;
+    const [
+      agendas, decisions, programs, assignments, publishers, reports,
+      groups, territories, events, tasks, notifications, documents,
+    ] = await Promise.all([
+      fetchRows("meeting_agendas", tenantId),
+      fetchRows("meeting_decisions", tenantId),
+      fetchRows("weekly_programs", tenantId),
+      fetchRows("meeting_assignments", tenantId),
+      fetchRows("publishers", tenantId),
+      fetchRows("service_reports", tenantId),
+      fetchRows("service_groups", tenantId),
+      fetchRows("territories", tenantId),
+      fetchRows("calendar_events", tenantId),
+      fetchRows("tasks", tenantId),
+      fetchRows("notifications", tenantId),
+      fetchRows("documents", tenantId),
+    ]);
+
+    const groupsById = new Map(groups.map((item) => [item.id, item.name]));
+    const publishersById = new Map(publishers.map((item) => [item.id, item]));
+    const programsById = new Map(programs.map((item) => [item.id, item]));
+    state = {
+      version: 1,
+      role,
+      assignedRoles,
+      language: ["fr", "en", "sw"].includes(profile.preferred_language)
+        ? profile.preferred_language : savedLanguage,
+      congregationId: selectedCongregationId || congregations[0]?.id || null,
+      congregations: congregations.map((item) => ({
+        id: item.id, name: item.name, code: item.code, city: item.city || "", country: item.country || "",
+      })),
+      publishers: publishers.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, userId: item.user_id,
+        name: item.full_name, role: item.service_status, group: groupsById.get(item.group_id) || "",
+        groupId: item.group_id, email: item.email || "", phone: item.phone || "",
+      })),
+      reports: reports.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, publisherId: item.publisher_id,
+        publisherUserId: publishersById.get(item.publisher_id)?.user_id,
+        name: publishersById.get(item.publisher_id)?.full_name || "",
+        month: item.report_month, hours: item.hours ?? "", studies: item.bible_studies,
+        comment: item.remarks || "", participated: item.participated,
+      })),
+      assignments: assignments.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, programId: item.program_id,
+        part: item.part_title, category: item.section, date: programsById.get(item.program_id)?.week_start || "",
+        participant: item.assignee_name, validated: item.human_validated,
+      })),
+      agenda: agendas.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, title: item.title,
+        date: item.meeting_date, details: Array.isArray(item.topics) ? item.topics.join("\n") : "",
+      })),
+      decisions: decisions.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, title: item.summary,
+        owner: item.responsible_name, due: item.due_date || "",
+        status: item.status === "in_progress" ? "inProgress" : item.status,
+      })),
+      groups: groups.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, name: item.name,
+        overseer: item.overseer_name, meetingPlace: item.meeting_location || "",
+      })),
+      territories: territories.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, code: item.territory_code,
+        name: item.description, status: item.status, group: groupsById.get(item.assigned_group_id) || "",
+        groupId: item.assigned_group_id, lastVisited: item.last_completed_date || "",
+      })),
+      events: events.map((item) => {
+        const startsAt = new Date(item.starts_at);
+        const pad = (value) => String(value).padStart(2, "0");
+        return {
+          id: item.id, congregationId: item.congregation_id, title: item.title,
+          date: Number.isNaN(startsAt.getTime()) ? "" : `${startsAt.getFullYear()}-${pad(startsAt.getMonth() + 1)}-${pad(startsAt.getDate())}`,
+          time: Number.isNaN(startsAt.getTime()) ? "" : `${pad(startsAt.getHours())}:${pad(startsAt.getMinutes())}`,
+          location: item.location || "", category: item.category,
+        };
+      }),
+      tasks: tasks.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, title: item.title,
+        details: item.description || "", assignee: item.assignee_name,
+        due: item.due_date || "", priority: item.priority,
+        status: item.status === "in_progress" ? "inProgress" : item.status,
+      })),
+      notifications: notifications.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, title: item.title,
+        details: item.body, read: item.is_read, userId: item.user_id,
+      })),
+      documents: documents.map((item) => ({
+        id: item.id, congregationId: item.congregation_id, title: item.title,
+        category: item.category, format: item.mime_type,
+      })),
+      profile,
+      userId: user.id,
+    };
+    authUser = user;
+    authPanel.hidden = true;
+    appShell.hidden = false;
+    currentPage = "dashboard";
+    render();
+  }
+
+  async function startCloudApp() {
+    if (!window.supabase?.createClient
+      || !window.NEXT_PUBLIC_SUPABASE_URL
+      || !window.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      showLogin(t("configurationError"), false);
+      return;
+    }
+    supabaseClient = window.supabase.createClient(
+      window.NEXT_PUBLIC_SUPABASE_URL,
+      window.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    );
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user) {
+      try {
+        await loadCloudWorkspace(data.session.user);
+      } catch (loadError) {
+        await supabaseClient.auth.signOut();
+        showLogin(loadError.message);
+        return;
+      }
+    } else {
+      showLogin();
+    }
+    supabaseClient.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        authUser = null;
+        appShell.hidden = true;
+        showLogin();
+      }
+    });
   }
 
   function pageTitle(page) {
@@ -360,7 +606,7 @@
     const congregationSelect = $("#congregation-select");
     congregationSelect.innerHTML = state.congregations.map((item) => `<option value="${esc(item.id)}" ${item.id === state.congregationId ? "selected" : ""}>${esc(item.name)}</option>`).join("");
     congregationSelect.disabled = isCentral();
-    const userName = demoUserName();
+    const userName = demoUserName() || state.profile?.email || authUser?.email || "";
     $("#profile-button").innerHTML = `<span class="avatar">${esc(userName.split(" ").map((word) => word[0]).join("").slice(0, 2))}</span><span class="profile-copy"><strong>${esc(userName)}</strong><small>${esc(roleLabel(state.role))}</small></span><span aria-hidden="true">⌄</span>`;
     $("#page-title").textContent = pageTitle(currentPage);
     $("#notification-dot").hidden = !records("notifications").some((item) => !item.read);
@@ -397,7 +643,7 @@
     const cards = isCentral()
       ? `${stat(t("congregationsCount"), state.congregations.length, "▦")}${stat(t("activeCongregations"), state.congregations.length, "✓")}`
       : `${stat(t("publishers"), records("publishers").length, "♧", activeCongregation()?.name || "")}${stat(t("events"), allEvents.length, "▦", t("meetings"))}${stat(t("pendingAssignments"), assignments.filter((item) => !item.validated).length, "▤")}${stat(t("activeTasks"), tasks.length, "✓")}`;
-    return `${pageHeading(`${t("welcome")}, ${state.role === "COBE" ? "Jean" : "Démonstration"}`, t("dashboardDescription"))}
+    return `${pageHeading(`${t("welcome")}, ${demoUserName()}`, t("dashboardDescription"))}
       ${isCentral() ? `<div class="info-panel">${esc(t("centralPrivacy"))}</div>` : ""}
       <div class="stat-grid">${cards}</div>
       <div class="dashboard-grid">
@@ -405,7 +651,7 @@
         <section class="panel"><div class="panel-heading"><h2>${esc(t("tasksTitle"))}</h2><button type="button" data-page="tasks">${esc(t("recent"))} →</button></div>${isCentral() ? `<div class="empty-state">${esc(t("centralPrivacy"))}</div>` : tasks.length ? tasks.slice(0, 4).map(taskMarkup).join("") : `<div class="empty-state">${esc(t("noTasks"))}</div>`}</section>
       </div>
       <section class="section-spacer"><div class="panel-heading"><h2>${esc(t("shortcuts"))}</h2></div><div class="quick-grid">${modules.map((page) => `<button class="quick-card" type="button" data-page="${page}"><span aria-hidden="true">${moduleIcons[page]}</span><span>${esc(pageTitle(page))}</span></button>`).join("")}</div></section>
-      ${!isCentral() ? `<div class="info-panel">${esc(t("localStorage"))}</div>` : ""}`;
+      `;
   }
 
   function filterRows(items, keys) {
@@ -471,7 +717,7 @@
       { label: t("studies"), key: "studies" },
     ];
     const memberPage = isLimitedReportViewer ? `<div class="info-panel">${esc("Votre rôle ne donne accès qu’à votre propre rapport mensuel.")}</div>` : tablePage(t("publishers"), "Registre local de démonstration.", t("addPublisher"), "add-publisher", memberCols, members, ["name", "role", "group", "email"]);
-    return `${pageHeading(t("secretariat"), "Registre des proclamateurs et synthèse des rapports mensuels.")}
+    return `    ${pageHeading(t("secretariat"), "Registre des proclamateurs et synthèse des rapports mensuels.")}
       ${memberPage}
       <div class="section-spacer">${tablePage(t("monthly"), "Données fictives — période de novembre 2026.", t("addReport"), "add-report", reportCols, reports, ["name", "month", "comment"])}</div>`;
   }
@@ -518,7 +764,7 @@
   function renderNotifications() {
     const items = records("notifications");
     return `${pageHeading(t("notifications"), "Alertes et rappels locaux.", "")}
-      <section class="panel">${items.length ? items.map((item) => `<article class="notification-item"><span class="stat-icon">${item.read ? "✓" : "!"}</span><div class="item-copy"><strong>${esc(item.title)}</strong><small>${esc(item.details)}</small></div>${!item.read ? button(esc(t("markRead")), "mark-read", false, `data-id="${esc(item.id)}"`) : ""}</article>`).join("") : `<div class="empty-state">${esc(t("noResults"))}</div>`}</section>`;
+      <section class="panel">${items.length ? items.map((item) => `<article class="notification-item"><span class="stat-icon">${item.read ? "✓" : "!"}</span><div class="item-copy"><strong>${esc(item.title)}</strong><small>${esc(item.details)}</small></div>${!item.read && item.userId === state.userId ? button(esc(t("markRead")), "mark-read", false, `data-id="${esc(item.id)}"`) : ""}</article>`).join("") : `<div class="empty-state">${esc(t("noResults"))}</div>`}</section>`;
   }
 
   function renderDocuments() {
@@ -527,8 +773,7 @@
       { label: t("title"), key: "title", collection: "documents" },
       { label: t("category"), key: "category" }, { label: "Format", key: "format" },
     ];
-    return `${tablePage(t("documents"), "Exports de démonstration et fichiers générés localement.", "", "", cols, items, ["title", "category"])}
-      <div class="info-panel">Les fichiers sont générés dans le navigateur et ne sont envoyés à aucun serveur.</div>`;
+    return `${tablePage(t("documents"), "Documents enregistrés dans l’espace de la congrégation.", "", "", cols, items, ["title", "category"])}`;
   }
 
   function renderAccount() {
@@ -537,19 +782,20 @@
         <section class="settings-card panel"><div class="panel-heading"><h2>${esc(t("settings"))}</h2></div>
           <div class="module-list">
             <label class="module-row"><span><strong>${esc(t("language"))}</strong><small>Français · English · Kiswahili</small></span><select id="language-select" class="search-input" aria-label="${esc(t("language"))}"><option value="fr" ${state.language === "fr" ? "selected" : ""}>Français</option><option value="en" ${state.language === "en" ? "selected" : ""}>English</option><option value="sw" ${state.language === "sw" ? "selected" : ""}>Kiswahili</option></select></label>
-            <label class="module-row"><span><strong>${esc(t("demoRole"))}</strong><small>Exploration des vues par rôle — démonstration seulement</small></span><select id="role-select" class="search-input" aria-label="${esc(t("demoRole"))}">${roleSelectOptions()}</select></label>
-            <div class="module-row"><span><strong>${esc(t("congregation"))}</strong><small>${esc(activeCongregation()?.name || "")}</small></span><span class="status-pill status-available">${esc(t("localMode"))}</span></div>
+            <div class="module-row"><span><strong>${esc(t("accountEmail"))}</strong><small>${esc(authUser?.email || "")}</small></span><span class="status-pill status-available">${esc(t("cloudMode"))}</span></div>
+            <div class="module-row"><span><strong>${esc(t("activeRole"))}</strong><small>${esc(isCentral() ? "Administration centrale" : activeCongregation()?.name || "")}</small></span>
+              ${state.assignedRoles.length > 1
+                ? `<select id="role-select" class="search-input" aria-label="${esc(t("activeRole"))}">${state.assignedRoles.map((role) => `<option value="${esc(role)}" ${state.role === role ? "selected" : ""}>${esc(roleLabel(role))}</option>`).join("")}</select>`
+                : `<span>${esc(roleLabel())}</span>`}
+            </div>
           </div>
-          <div class="info-panel">${esc(t("accountMessage"))} ${esc(t("offline"))}</div>
+          <div class="info-panel">Les données affichées sont chargées depuis Supabase. L’accès aux lignes est contrôlé par les politiques RLS du projet.</div>
+          <button class="btn btn-danger" type="button" data-action="sign-out">${esc(t("signOut"))}</button>
         </section>
-        <section class="settings-card panel"><div class="panel-heading"><h2>${esc(t("dataTools"))}</h2></div>
-          <p class="info-panel">${esc(t("localStorage"))}</p>
-          <div class="module-list">
-            <button class="btn" type="button" data-action="backup">${esc(t("backup"))}</button>
-            <button class="btn btn-danger" type="button" data-action="reset">${esc(t("reset"))}</button>
-          </div>
-          <p class="info-panel confidential-note">${esc(t("notSecurity"))}</p>
-          <p class="info-panel"><a href="${REPOSITORY_URL}/releases/latest/download/assembly-manager-debug.apk">${esc(t("androidNote"))}</a> · <a href="${REPOSITORY_URL}">${esc(t("source"))}</a></p>
+        <section class="settings-card panel"><div class="panel-heading"><h2>${esc(t("congregation"))}</h2></div>
+          <p>${esc(activeCongregation()?.name || "Administration centrale")}</p>
+          <p class="info-panel">Les comptes sont créés et rattachés à une congrégation par un administrateur. L’inscription publique est désactivée.</p>
+          <p class="info-panel"><a href="${REPOSITORY_URL}">${esc(t("source"))}</a></p>
         </section>
       </div>`;
   }
@@ -564,10 +810,6 @@
       notifications: renderNotifications, documents: renderDocuments, account_sync: renderAccount,
     };
     content.innerHTML = (renderers[currentPage] || renderDashboard)();
-    if (loadError) {
-      loadError = false;
-      toast("Impossible de lire les données locales. Un espace de démonstration neuf a été chargé.");
-    }
   }
 
   function field(name, label, type = "text", options = {}) {
@@ -586,20 +828,29 @@
   function openForm(kind) {
     const fields = {
       "add-publisher": { title: t("addPublisher"), collection: "publishers", prefix: "pub", fields: [
-        ["name", t("name"), "text", { required: true }], ["role", t("role"), "text"],
-        ["group", t("group"), "text"], ["email", t("email"), "email"],
+        ["name", t("name"), "text", { required: true }],
+        ["role", t("role"), "select", { options: [
+          ["publisher", "publisher"], ["auxiliary_pioneer", "auxiliary_pioneer"],
+          ["regular_pioneer", "regular_pioneer"], ["special_pioneer", "special_pioneer"],
+        ] }],
+        ["groupId", t("group"), "select", { options: [["", "—"], ...records("groups").map((item) => [item.id, item.name])] }],
+        ["email", t("email"), "email"], ["phone", "Téléphone", "tel"],
       ] },
       "add-event": { title: t("addEvent"), collection: "events", prefix: "cal", fields: [
         ["title", t("title"), "text", { required: true }], ["date", t("date"), "date", { required: true, value: currentDate() }],
-        ["time", t("time"), "time"], ["location", t("location"), "text"], ["category", t("category"), "text"],
+        ["time", t("time"), "time"], ["location", t("location"), "text"],
+        ["category", t("category"), "select", { options: [
+          ["meeting", "meeting"], ["vcm", "vcm"], ["public_talk", "public_talk"],
+          ["group_visit", "group_visit"], ["task_deadline", "task_deadline"], ["other", "other"],
+        ] }],
       ] },
       "add-task": { title: t("addTask"), collection: "tasks", prefix: "tsk", fields: [
         ["title", t("title"), "text", { required: true, full: true }], ["details", t("details"), "textarea", { full: true }],
-        ["assignee", t("assignee"), "text"], ["due", t("due"), "date", { value: currentDate() }],
+        ["assignee", t("assignee"), "text", { required: true }], ["due", t("due"), "date", { value: currentDate() }],
         ["priority", t("priority"), "select", { options: [["low", t("low")], ["medium", t("medium")], ["high", t("high")]] }],
       ] },
       "add-decision": { title: t("addDecision"), collection: "decisions", prefix: "dec", fields: [
-        ["title", t("title"), "text", { required: true, full: true }], ["owner", t("assignee"), "text"],
+        ["title", t("title"), "text", { required: true, full: true }], ["owner", t("assignee"), "text", { required: true }],
         ["due", t("due"), "date", { value: currentDate() }],
       ] },
       "add-agenda": { title: t("addAgenda"), collection: "agenda", prefix: "ag", fields: [
@@ -607,19 +858,23 @@
         ["details", t("details"), "textarea", { full: true }],
       ] },
       "add-assignment": { title: t("addAssignment"), collection: "assignments", prefix: "vcm", fields: [
-        ["part", t("part"), "text", { required: true, full: true }], ["category", t("category"), "text"],
-        ["participant", t("participant"), "text"], ["date", t("date"), "date", { value: currentDate() }],
+        ["part", t("part"), "text", { required: true, full: true }], ["category", t("category"), "text", { required: true }],
+        ["participant", t("participant"), "text", { required: true }], ["date", t("date"), "date", { required: true, value: currentDate() }],
       ] },
       "add-territory": { title: t("addTerritory"), collection: "territories", prefix: "ter", fields: [
         ["code", t("code"), "text", { required: true }], ["name", t("zone"), "text", { required: true }],
-        ["group", t("group"), "text"], ["lastVisited", t("lastVisited"), "date"],
+        ["groupId", t("group"), "select", { options: [["", "—"], ...records("groups").map((item) => [item.id, item.name])] }],
+        ["lastVisited", t("lastVisited"), "date"],
       ] },
       "add-group": { title: t("addGroup"), collection: "groups", prefix: "grp", fields: [
-        ["name", t("name"), "text", { required: true }], ["overseer", t("responsible"), "text"],
+        ["name", t("name"), "text", { required: true }], ["overseer", t("responsible"), "text", { required: true }],
         ["meetingPlace", t("location"), "text"],
       ] },
       "add-report": { title: t("addReport"), collection: "reports", prefix: "rep", fields: [
-        ...(["PUBLISHER", "GROUP_OVERSEER"].includes(state.role) ? [] : [["name", t("member"), "text", { required: true }]]),
+        ["publisherId", t("member"), "select", {
+          required: true,
+          options: records("publishers").map((item) => [item.id, item.name]),
+        }],
         ["month", t("monthly"), "month", { required: true }],
         ["hours", t("hours"), "number", { min: 0, step: "0.5" }], ["studies", t("studies"), "number", { min: 0 }],
         ["comment", t("comment"), "textarea", { full: true }],
@@ -671,64 +926,155 @@
     download(`assembly-manager-${key}.csv`, "text/csv;charset=utf-8", `\uFEFF${csv}`);
   }
 
-  function resetDemo() {
-    if (!window.confirm(t("resetConfirm"))) return;
-    state = demo();
-    currentPage = "dashboard";
-    if (!persist()) return;
-    render();
-    toast(t("resetDone"));
+  async function saveRecord(collection, data) {
+    const congregation_id = state.congregationId;
+    let table;
+    let payload;
+    switch (collection) {
+      case "publishers":
+        table = "publishers";
+        payload = {
+          congregation_id, full_name: data.name.trim(), service_status: data.role,
+          group_id: data.groupId || null, email: data.email || null, phone: data.phone || null,
+        };
+        break;
+      case "events":
+        table = "calendar_events";
+        payload = {
+          congregation_id, title: data.title.trim(), category: data.category,
+          starts_at: new Date(`${data.date}T${data.time || "00:00"}`).toISOString(),
+          location: data.location || null,
+        };
+        break;
+      case "tasks":
+        table = "tasks";
+        payload = {
+          congregation_id, title: data.title.trim(), description: data.details || null,
+          assignee_name: data.assignee.trim(), due_date: data.due || null,
+          priority: data.priority, status: "todo",
+        };
+        break;
+      case "decisions":
+        table = "meeting_decisions";
+        payload = {
+          congregation_id, summary: data.title.trim(), responsible_name: data.owner.trim(),
+          due_date: data.due || null, is_confidential: true,
+        };
+        break;
+      case "agenda":
+        table = "meeting_agendas";
+        payload = {
+          congregation_id, title: data.title.trim(), meeting_date: data.date,
+          topics: (data.details || "").split("\n").map((topic) => topic.trim()).filter(Boolean),
+          is_confidential: true, created_by: state.userId,
+        };
+        break;
+      case "assignments": {
+        const weekStart = data.date;
+        const { data: program, error: programError } = await supabaseClient
+          .from("weekly_programs")
+          .upsert({
+            congregation_id, week_start: weekStart, week_label: `Semaine du ${weekStart}`,
+          }, { onConflict: "congregation_id,week_start" })
+          .select("id").single();
+        if (programError) throw programError;
+        table = "meeting_assignments";
+        payload = {
+          congregation_id, program_id: program.id, section: data.category.trim(),
+          part_title: data.part.trim(), assignee_name: data.participant.trim(),
+          human_validated: false, status: "pending",
+        };
+        break;
+      }
+      case "territories":
+        table = "territories";
+        payload = {
+          congregation_id, territory_code: data.code.trim(), description: data.name.trim(),
+          assigned_group_id: data.groupId || null, last_completed_date: data.lastVisited || null,
+          status: data.groupId ? "assigned" : "available",
+        };
+        break;
+      case "groups":
+        table = "service_groups";
+        payload = {
+          congregation_id, name: data.name.trim(), overseer_name: data.overseer.trim(),
+          meeting_location: data.meetingPlace || null,
+        };
+        break;
+      case "reports":
+        table = "service_reports";
+        payload = {
+          congregation_id, publisher_id: data.publisherId, report_month: data.month,
+          participated: true, hours: data.hours === "" ? null : Number(data.hours),
+          bible_studies: data.studies === "" ? 0 : Number.parseInt(data.studies, 10),
+          remarks: data.comment || null,
+        };
+        break;
+      default:
+        throw new Error("Cette opération n’est pas prise en charge.");
+    }
+    const { error } = await supabaseClient.from(table).insert(payload);
+    if (error) throw error;
   }
 
-  function handleAction(action, target) {
+  async function applyAction(action, target) {
     const recordId = target.dataset.id;
     if (action === "close-modal") return closeModal();
     if (action === "export-current") return exportCollection();
-    if (action === "backup") {
-      download("assembly-manager-demo-backup.json", "application/json", JSON.stringify(state, null, 2));
-      return toast(t("saved"));
+    if (action === "sign-out") {
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+      return;
     }
-    if (action === "reset") return resetDemo();
+    const updateRecord = async (table, fields) => {
+      const { data, error } = await supabaseClient.from(table).update(fields)
+        .eq("id", recordId).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("La modification a été refusée par les règles d’accès Supabase.");
+      await loadCloudWorkspace(authUser, state.congregationId);
+      toast(t("recordUpdated"));
+    };
     if (action === "toggle-task") {
       if (!canEdit("tasks")) return toast(t("readOnly"));
       const task = state.tasks.find((item) => item.id === recordId);
-      if (task) task.status = task.status === "done" ? "todo" : "done";
-      if (!persist()) return;
-      render();
-      return toast(t("recordUpdated"));
+      if (task) return updateRecord("tasks", { status: task.status === "done" ? "todo" : "done" });
     }
     if (action === "toggle-decision") {
       if (!canEdit("decisions")) return toast(t("readOnly"));
       const decision = state.decisions.find((item) => item.id === recordId);
-      if (decision) decision.status = decision.status === "done" ? "todo" : "done";
-      if (!persist()) return;
-      render();
-      return toast(t("recordUpdated"));
+      if (decision) return updateRecord("meeting_decisions", { status: decision.status === "done" ? "todo" : "done" });
     }
     if (action === "validate-assignment") {
       if (!canEdit("assignments")) return toast(t("readOnly"));
-      const assignment = state.assignments.find((item) => item.id === recordId);
-      if (assignment) assignment.validated = true;
-      if (!persist()) return;
-      render();
-      return toast(t("recordUpdated"));
+      return updateRecord("meeting_assignments", { human_validated: true, status: "confirmed" });
     }
     if (action === "mark-read") {
-      const notification = state.notifications.find((item) => item.id === recordId);
-      if (notification) notification.read = true;
-      if (!persist()) return;
-      render();
-      return;
+      return updateRecord("notifications", { is_read: true });
     }
     if (action === "delete-record") {
       const collection = target.dataset.collection;
       if (!canDelete(collection)) return toast(t("readOnly"));
-      state[collection] = (state[collection] || []).filter((item) => item.id !== recordId);
-      if (!persist()) return;
-      render();
+      const table = {
+        publishers: "publishers", reports: "service_reports", assignments: "meeting_assignments",
+        agenda: "meeting_agendas", decisions: "meeting_decisions", groups: "service_groups",
+        territories: "territories", events: "calendar_events", tasks: "tasks",
+      }[collection];
+      if (!table) throw new Error("Cette suppression n’est pas prise en charge.");
+      const { data, error } = await supabaseClient.from(table).delete()
+        .eq("id", recordId).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("La suppression a été refusée par les règles d’accès Supabase.");
+      await loadCloudWorkspace(authUser, state.congregationId);
       return toast(t("recordDeleted"));
     }
     if (action.startsWith("add-")) return openForm(action);
+  }
+
+  function handleAction(action, target) {
+    Promise.resolve(applyAction(action, target)).catch((error) => {
+      console.error("Supabase action failed.", error);
+      toast(error.message || "Impossible d’enregistrer la modification dans Supabase.");
+    });
   }
 
   document.addEventListener("click", (event) => {
@@ -752,19 +1098,31 @@
     }
   });
 
-  document.addEventListener("change", (event) => {
+  document.addEventListener("change", async (event) => {
     if (event.target.id === "congregation-select") {
-      state.congregationId = event.target.value;
-      persist();
-      render();
+      try {
+        await loadCloudWorkspace(authUser, event.target.value);
+      } catch (error) {
+        console.error("Could not switch congregation.", error);
+        toast(error.message || "Impossible de charger cette congrégation.");
+        render();
+      }
     } else if (event.target.id === "language-select") {
+      const previousLanguage = state.language;
       state.language = event.target.value;
       persist();
+      try {
+        const { error } = await supabaseClient.from("profiles")
+          .update({ preferred_language: state.language }).eq("id", state.userId);
+        if (error) throw error;
+      } catch (error) {
+        state.language = previousLanguage;
+        toast(error.message || "Impossible d’enregistrer la langue.");
+      }
       render();
-    } else if (event.target.id === "role-select") {
+    } else if (event.target.id === "role-select" && state.assignedRoles.includes(event.target.value)) {
       state.role = event.target.value;
       currentPage = "dashboard";
-      persist();
       render();
     } else if (event.target.matches('[data-action="toggle-task"]')) {
       handleAction("toggle-task", event.target);
@@ -782,22 +1140,42 @@
     }
   });
 
-  document.addEventListener("submit", (event) => {
+  document.addEventListener("submit", async (event) => {
+    if (event.target.id === "login-form") {
+      event.preventDefault();
+      const formData = new FormData(event.target);
+      const submit = $("button[type='submit']", event.target);
+      submit.disabled = true;
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({
+          email: formData.get("email"),
+          password: formData.get("password"),
+        });
+        if (error) throw error;
+        await loadCloudWorkspace(data.user);
+      } catch (error) {
+        await supabaseClient.auth.signOut();
+        showLogin(error.message || "Connexion impossible.");
+      }
+      return;
+    }
     if (event.target.id !== "record-form") return;
     event.preventDefault();
     const form = event.target;
     const collection = form.dataset.collection;
     const data = Object.fromEntries(new FormData(form).entries());
-    if (collection === "reports" && !data.name) data.name = demoUserName();
-    const item = { id: id(form.dataset.prefix), congregationId: state.congregationId, ...data };
-    if (collection === "tasks") item.status = "todo";
-    if (collection === "assignments") item.validated = false;
-    if (collection === "territories") item.status = "available";
-    state[collection].push(item);
-    if (!persist()) return;
-    closeModal();
-    render();
-    toast(t("recordAdded"));
+    const submit = $("button[type='submit']", form);
+    submit.disabled = true;
+    try {
+      await saveRecord(collection, data);
+      closeModal();
+      await loadCloudWorkspace(authUser, state.congregationId);
+      toast(t("recordAdded"));
+    } catch (error) {
+      console.error("Supabase insert failed.", error);
+      toast(error.message || "Impossible d’enregistrer dans Supabase.");
+      submit.disabled = false;
+    }
   });
 
   $("#profile-button").addEventListener("click", () => {
@@ -811,7 +1189,6 @@
     } else toast(t("readOnly"));
   });
   $("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-  $("#dismiss-banner").addEventListener("click", () => $(".demo-banner").remove());
   modalLayer.addEventListener("click", (event) => {
     if (event.target === modalLayer) closeModal();
   });
@@ -819,9 +1196,8 @@
     if (event.key === "Escape" && !modalLayer.hidden) closeModal();
   });
 
-  state = loadState();
-  render();
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch((error) => console.error("PWA service worker registration failed.", error));
-  }
+  startCloudApp().catch((error) => {
+    console.error("Could not initialize Supabase.", error);
+    showLogin(error.message || "Connexion Supabase impossible.");
+  });
 })();
