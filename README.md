@@ -19,8 +19,11 @@ le dépôt ou dans l'application.
 
 1. Dans l'éditeur SQL Supabase, exécuter dans l'ordre les fichiers
    `assembly-manager/supabase/migrations/001_initial_schema.sql` à `004_web_client_roles.sql`.
-2. Activer la connexion e-mail/mot de passe dans **Authentication → Providers**. Dans les réglages
-   d'URL d'authentification, ajouter l'URL de production du site.
+2. Activer la connexion e-mail/mot de passe dans **Authentication → Providers**. Dans
+   **Authentication → URL Configuration**, définir **Site URL** sur l'origine HTTPS du site en
+   production (et non `http://localhost:3000`) et ajouter cette origine aux **Redirect URLs**.
+   Les invitations envoyées depuis le tableau de bord Supabase utilisent cette URL par défaut;
+   corriger le **Site URL** empêche donc les liens d'invitation de renvoyer vers localhost.
 3. Créer/inviter les comptes depuis le tableau de bord Supabase. Le déclencheur crée leur profil;
    ajouter ensuite une ligne active à `congregation_memberships` et leur rôle à `user_roles`.
    Pour l'administrateur central, ajouter plutôt une entrée active à `platform_admins`.
