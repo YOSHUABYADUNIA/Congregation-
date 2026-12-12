@@ -41,7 +41,7 @@
       studies: "Études", comment: "Commentaire", addPublisher: "Ajouter un proclamateur",
       addEvent: "Ajouter un événement", addTask: "Ajouter une tâche", addDecision: "Ajouter une décision",
       addAgenda: "Ajouter un point", addAssignment: "Ajouter une attribution", addTerritory: "Ajouter un territoire",
-      addGroup: "Ajouter un groupe", addReport: "Ajouter un rapport", member: "Proclamateur",
+      addGroup: "Ajouter un groupe", addReport: "Ajouter un rapport", addCongregation: "Créer une congrégation", member: "Proclamateur",
       confirm: "Confirmer", reopen: "À reprendre", markDone: "Terminer", markRead: "Marquer comme lu",
       available: "Disponible", assigned: "Attribué", completed: "Terminé", todo: "À faire",
       inProgress: "En cours", high: "Haute", medium: "Moyenne", low: "Basse", open: "Ouvert",
@@ -97,7 +97,7 @@
       studies: "Studies", comment: "Comment", addPublisher: "Add publisher",
       addEvent: "Add event", addTask: "Add task", addDecision: "Add decision",
       addAgenda: "Add agenda item", addAssignment: "Add assignment", addTerritory: "Add territory",
-      addGroup: "Add group", addReport: "Add report", member: "Publisher",
+      addGroup: "Add group", addReport: "Add report", addCongregation: "Create congregation", member: "Publisher",
       confirm: "Confirm", reopen: "Reopen", markDone: "Complete", markRead: "Mark as read",
       available: "Available", assigned: "Assigned", completed: "Completed", todo: "To do",
       inProgress: "In progress", high: "High", medium: "Medium", low: "Low", open: "Open",
@@ -153,7 +153,7 @@
       studies: "Masomo", comment: "Maoni", addPublisher: "Ongeza mhubiri",
       addEvent: "Ongeza tukio", addTask: "Ongeza kazi", addDecision: "Ongeza uamuzi",
       addAgenda: "Ongeza ajenda", addAssignment: "Ongeza sehemu", addTerritory: "Ongeza eneo",
-      addGroup: "Ongeza kikundi", addReport: "Ongeza ripoti", member: "Mhubiri",
+      addGroup: "Ongeza kikundi", addReport: "Ongeza ripoti", addCongregation: "Unda kutaniko", member: "Mhubiri",
       confirm: "Thibitisha", reopen: "Fungua tena", markDone: "Kamilisha", markRead: "Weka kuwa imesomwa",
       available: "Inapatikana", assigned: "Imepangiwa", completed: "Imekamilika", todo: "Kufanya",
       inProgress: "Inaendelea", high: "Juu", medium: "Kati", low: "Chini", open: "Wazi",
@@ -671,7 +671,8 @@
 
   function renderCongregations() {
     const rows = state.congregations;
-    return tablePage(t("congregations"), "Vue d’ensemble des espaces de démonstration.", "", "", [
+    return tablePage(t("congregations"), "Vue d’ensemble des espaces de démonstration.",
+      t("addCongregation"), "add-congregation", [
       { label: t("congregation"), key: "name", collection: "congregations" },
       { label: t("codeTable"), key: "code" }, { label: t("city"), key: "city" },
       { label: t("country"), key: "country" },
@@ -827,6 +828,11 @@
 
   function openForm(kind) {
     const fields = {
+      "add-congregation": { title: t("addCongregation"), collection: "congregations", prefix: "cong", fields: [
+        ["name", t("name"), "text", { required: true }],
+        ["code", t("code"), "text", { required: true }],
+        ["city", t("city"), "text"], ["country", t("country"), "text"],
+      ] },
       "add-publisher": { title: t("addPublisher"), collection: "publishers", prefix: "pub", fields: [
         ["name", t("name"), "text", { required: true }],
         ["role", t("role"), "select", { options: [
@@ -931,6 +937,14 @@
     let table;
     let payload;
     switch (collection) {
+      case "congregations":
+        if (!isCentral()) throw new Error(t("readOnly"));
+        table = "congregations";
+        payload = {
+          name: data.name.trim(), code: data.code.trim(),
+          city: data.city.trim() || null, country: data.country.trim() || null,
+        };
+        break;
       case "publishers":
         table = "publishers";
         payload = {
